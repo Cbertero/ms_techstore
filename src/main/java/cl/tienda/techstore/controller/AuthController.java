@@ -4,6 +4,7 @@ import cl.tienda.techstore.dto.AuthResponse;
 import cl.tienda.techstore.dto.LoginRequest;
 import cl.tienda.techstore.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 @RestController
-@Tag(name = "Autenticación", description = "Login y validación de token JWT")
+@Tag(name = "Autenticación", description = "Login, validación y renovación del token JWT")
 @RequestMapping({"/api/v1/auth", "/api/auth"})
 @RequiredArgsConstructor
 public class AuthController {
@@ -70,6 +71,30 @@ public class AuthController {
                     .body(Map.of(
                             "error", e.getMessage(),
                             "valido", false
+                    ));
+        }
+    }
+
+    // POST /api/v1/auth/refresh
+    @Operation(summary = "Renovar el token JWT: con un token vigente devuelve uno nuevo con 24 horas más de vigencia")
+    @SecurityRequirement(name = "bearerAuth")
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refrescar(@RequestHeader(value = "Authorization", required = false) String authHeader) {
+        if (authHeader == null || authHeader.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of(
+                            "error", "No autorizado",
+                            "mensaje", "Cabecera Authorization no proporcionada"
+                    ));
+        }
+
+        try {
+            return ResponseEntity.ok(authService.refrescarToken(authHeader));
+        } catch (BadCredentialsException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of(
+                            "error", "No autorizado",
+                            "mensaje", e.getMessage()
                     ));
         }
     }

@@ -42,10 +42,7 @@ public class AuthService {
     }
 
     public AuthResponse validarToken(String tokenHeader) {
-        String token = tokenHeader;
-        if (token != null && token.startsWith("Bearer ")) {
-            token = token.substring(7);
-        }
+        String token = quitarPrefijoBearer(tokenHeader);
 
         if (token == null || !jwtUtil.validarToken(token)) {
             throw new BadCredentialsException("Token JWT inválido o expirado");
@@ -62,5 +59,39 @@ public class AuthService {
                 .expiraEn(jwtUtil.getExpirationMs())
                 .mensaje("Token válido y activo")
                 .build();
+    }
+
+    // Renueva la sesión: con un token todavía vigente entrega uno nuevo con 24 horas más.
+    // Un token vencido no se renueva; en ese caso hay que volver a iniciar sesión.
+    public AuthResponse refrescarToken(String tokenHeader) {
+        String token = quitarPrefijoBearer(tokenHeader);
+
+        if (token == null || !jwtUtil.validarToken(token)) {
+            throw new BadCredentialsException("Token JWT inválido o expirado. Inicia sesión nuevamente");
+        }
+
+        // Se vuelve a leer el usuario en MySQL: si fue eliminado no se renueva,
+        // y si su rol cambió el nuevo token lleva el rol actualizado
+        String rut = jwtUtil.extraerRut(token);
+        Usuario usuario = usuarioRepository.findByRut(rut)
+                .orElseThrow(() -> new BadCredentialsException("El usuario del token ya no existe"));
+
+        String nuevoToken = jwtUtil.generarToken(usuario.getRut(), usuario.getRol());
+
+        return AuthResponse.builder()
+                .tipo("Bearer")
+                .token(nuevoToken)
+                .rut(usuario.getRut())
+                .rol(usuario.getRol())
+                .expiraEn(jwtUtil.getExpirationMs())
+                .mensaje("Token renovado correctamente")
+                .build();
+    }
+
+    private String quitarPrefijoBearer(String tokenHeader) {
+        if (tokenHeader != null && tokenHeader.startsWith("Bearer ")) {
+            return tokenHeader.substring(7);
+        }
+        return tokenHeader;
     }
 }
